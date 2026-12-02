@@ -26,7 +26,7 @@
   },
   "session.copied": "Copied",
   "action.refresh": "Refresh",
-  "hint.refresh": "Click session to copy · right-click badge to refresh",
+  "hint.refresh": "Click a session to copy",
   "notify.connectedTitle": "Omasshd — SSH Connected",
   "notify.connectedBody": "%1 from %2",
   "notify.connectedPeerOnly": "Connection from %1",

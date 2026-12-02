@@ -42,6 +42,9 @@ BarWidget {
   readonly property bool widgetShown: hasActiveSessions || !hideWhenIdle || popupOpen
   readonly property color alertColor: (bar && bar.urgent.a > 0) ? bar.urgent : Commons.Color.urgent
   readonly property color pillInk: Model.contrastForeground(alertColor.r, alertColor.g, alertColor.b)
+  readonly property color popupText: Commons.Color.popups.text
+  readonly property color popupSecondaryText: Util.alpha(Commons.Color.popups.text, 0.78)
+  readonly property color popupHintText: Util.alpha(Commons.Color.popups.text, 0.65)
   readonly property string sshGlyph: "\u{F08A9}"
 
   readonly property var activePeers: Model.uniquePeers(sessions)
@@ -385,7 +388,7 @@ BarWidget {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: root.sshGlyph
-            color: root.hasActiveSessions ? root.alertColor : Commons.Color.muted
+            color: root.hasActiveSessions ? root.alertColor : root.popupSecondaryText
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
           }
@@ -394,7 +397,7 @@ BarWidget {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: strings.t("title")
-            color: Commons.Color.popups.text
+            color: root.popupText
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
             font.bold: true
@@ -412,11 +415,11 @@ BarWidget {
           radius: Style.cornerRadius > 0 ? Math.min(height / 2, Style.cornerRadius) : Style.space(3)
           color: root.hasActiveSessions
             ? root.alertColor
-            : Util.alpha(Commons.Color.popups.text, 0.08)
+            : Util.alpha(root.popupText, 0.12)
           border.width: 1
           border.color: root.hasActiveSessions
             ? Util.alpha(root.pillInk, 0.2)
-            : Util.alpha(Commons.Color.popups.text, 0.16)
+            : Util.alpha(root.popupText, 0.24)
 
           Text {
             id: statusBadgeText
@@ -425,7 +428,7 @@ BarWidget {
             text: root.hasActiveSessions
               ? strings.tn("status.active", root.sessionCount).arg(Commons.I18n.formatNumber(root.sessionCount))
               : strings.t("status.idle")
-            color: root.hasActiveSessions ? root.pillInk : Commons.Color.muted
+            color: root.hasActiveSessions ? root.pillInk : root.popupSecondaryText
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -441,7 +444,7 @@ BarWidget {
         text: root.sshdRunning
           ? strings.t("sshd.running").arg(root.listeningPorts.map(function(p) { return ":" + p }).join(", "))
           : strings.t("sshd.stopped")
-        color: Commons.Color.muted
+        color: root.popupSecondaryText
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
       }
@@ -449,7 +452,7 @@ BarWidget {
       Rectangle {
         width: parent.width
         height: 1
-        color: Util.alpha(Commons.Color.popups.text, 0.12)
+        color: Util.alpha(root.popupText, 0.18)
       }
 
       // Empty state
@@ -459,7 +462,7 @@ BarWidget {
         width: parent.width
         wrapMode: Text.WordWrap
         text: strings.t("empty.body")
-        color: Commons.Color.muted
+        color: root.popupSecondaryText
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
       }
@@ -493,12 +496,12 @@ BarWidget {
               height: implicitHeight
               radius: Style.cornerRadius > 0 ? Math.min(Style.space(6), Style.cornerRadius) : Style.space(3)
               color: sessionMouse.containsMouse
-                ? Util.alpha(root.alertColor, 0.2)
-                : Util.alpha(root.alertColor, 0.12)
+                ? Util.alpha(root.alertColor, 0.24)
+                : Util.alpha(root.alertColor, 0.14)
               border.width: 1
               border.color: sessionMouse.containsMouse
-                ? Util.alpha(root.alertColor, 0.55)
-                : Util.alpha(root.alertColor, 0.35)
+                ? Util.alpha(root.alertColor, 0.65)
+                : Util.alpha(root.alertColor, 0.45)
 
               Column {
                 id: sessionRowColumn
@@ -507,7 +510,7 @@ BarWidget {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Style.space(10)
                 anchors.rightMargin: Style.space(10)
-                spacing: Style.space(3)
+                spacing: Style.space(4)
 
                 Item {
                   width: parent.width
@@ -524,7 +527,7 @@ BarWidget {
                     text: modelData.user !== ""
                       ? (modelData.user + "@" + modelData.peer)
                       : modelData.peer
-                    color: Commons.Color.popups.text
+                    color: root.popupText
                     font.family: Style.font.family
                     font.pixelSize: Style.font.bodySmall
                     font.bold: true
@@ -541,7 +544,11 @@ BarWidget {
                     radius: Style.space(3)
                     color: sessionCard.isCopied
                       ? root.alertColor
-                      : Util.alpha(Commons.Color.popups.text, 0.08)
+                      : Util.alpha(root.popupText, 0.14)
+                    border.width: 1
+                    border.color: sessionCard.isCopied
+                      ? Util.alpha(root.pillInk, 0.2)
+                      : Util.alpha(root.popupText, 0.22)
 
                     Text {
                       id: kindTagText
@@ -550,7 +557,7 @@ BarWidget {
                       text: sessionCard.isCopied
                         ? strings.t("session.copied")
                         : root.kindLabel(modelData.kind)
-                      color: sessionCard.isCopied ? root.pillInk : Commons.Color.muted
+                      color: sessionCard.isCopied ? root.pillInk : Util.alpha(root.popupText, 0.9)
                       font.family: Style.font.family
                       font.pixelSize: Style.font.caption
                       font.bold: sessionCard.isCopied
@@ -562,7 +569,7 @@ BarWidget {
                   textFormat: Text.PlainText
                   width: parent.width
                   elide: Text.ElideRight
-                  color: Commons.Color.muted
+                  color: root.popupSecondaryText
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
                   text: {
@@ -610,7 +617,7 @@ BarWidget {
           anchors.verticalCenter: parent.verticalCenter
           elide: Text.ElideRight
           text: strings.t("hint.refresh")
-          color: Commons.Color.muted
+          color: root.popupHintText
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
         }
@@ -625,17 +632,17 @@ BarWidget {
           height: implicitHeight
           radius: Style.cornerRadius > 0 ? Math.min(Style.space(4), Style.cornerRadius) : Style.space(2)
           color: refreshArea.containsMouse
-            ? Util.alpha(Commons.Color.popups.text, 0.14)
-            : Util.alpha(Commons.Color.popups.text, 0.06)
+            ? Util.alpha(root.popupText, 0.2)
+            : Util.alpha(root.popupText, 0.1)
           border.width: 1
-          border.color: Util.alpha(Commons.Color.popups.text, 0.18)
+          border.color: Util.alpha(root.popupText, 0.28)
 
           Text {
             id: refreshBtnText
             textFormat: Text.PlainText
             anchors.centerIn: parent
             text: strings.t("action.refresh")
-            color: Commons.Color.popups.text
+            color: root.popupText
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.lewapf.omasshd",
   "name": "Omasshd",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Pawel Furman",
   "license": "MIT",
   "description": "High-contrast Omarchy bar indicator and session details whenever an incoming SSH session is active on this machine.",
