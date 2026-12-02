@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.lewapf.omasshd",
+  "name": "Omasshd",
+  "version": "1.0.0",
+  "author": "Pawel Furman",
+  "license": "MIT",
+  "description": "High-contrast Omarchy bar indicator and session details whenever an incoming SSH session is active on this machine.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omasshd",
+    "description": "Highlights active incoming SSH sessions in the bar with peer details on click",
+    "category": "System",
+    "aliases": ["omasshd", "sshd", "ssh-sessions"],
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": {
+      "hideWhenIdle": true,
+      "showLabel": true,
+      "notifyOnChange": true,
+      "pulseIndicator": true,
+      "pollIntervalSec": 3
+    },
+    "schema": [
+      {
+        "key": "hideWhenIdle",
+        "type": "bool",
+        "label": "Hide when no SSH session is active",
+        "defaultValue": true
+      },
+      {
+        "key": "showLabel",
+        "type": "bool",
+        "label": "Show SSH text next to icon",
+        "defaultValue": true
+      },
+      {
+        "key": "notifyOnChange",
+        "type": "bool",
+        "label": "Send desktop notification on connect/disconnect",
+        "defaultValue": true
+      },
+      {
+        "key": "pulseIndicator",
+        "type": "bool",
+        "label": "Pulse live dot while active",
+        "defaultValue": true
+      },
+      {
+        "key": "pollIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 1,
+        "max": 30,
+        "step": 1,
+        "defaultValue": 3
+      }
+    ]
+  }
+}

@@ -1,0 +1,72 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import path from "node:path"
+import vm from "node:vm"
+
+const modelPath = path.resolve(import.meta.dirname, "..", "Model.js")
+const source = fs.readFileSync(modelPath, "utf8").replace(/^\s*\.pragma\s+library\s*\n/, "")
+const ctx = {}
+vm.runInNewContext(source, ctx)
+
+// 1. Markup neutralization for shared tooltip / notification sinks
+const injected = '<img src="https://evil.invalid/track"><b>alice</b> & <script>alert(1)</script>\n\t'
+const sanitized = ctx.safePlainText(injected, 120)
+assert.equal(sanitized.includes("<"), false)
+assert.equal(sanitized.includes(">"), false)
+assert.equal(sanitized.includes("\n"), false)
+assert.equal(sanitized.includes("&"), false)
+
+// 2. TSV probe output parsing + bounds + sanitization
+const tsv = [
+  "META\t1\t22,99999,bad,2222,22",
+  "SESSION\t<b>3</b>\t<img src=x>alice\t192.0.2.10\tpts/0\t125\tlogind\t1\t22",
+  "SESSION\tempty-peer\troot\t\tnotty\t10\tlogind\t1\t22",
+  "SESSION\ttcp-198.51.100.5-5555\t\t198.51.100.5\ttunnel\t0\tsocket\t2\t2222"
+].join("\n")
+
+const snap = ctx.parseProbeOutput(tsv)
+assert.equal(snap.sshdRunning, true)
+assert.deepEqual(Array.from(snap.ports), [22, 2222])
+assert.equal(snap.count, 2)
+assert.equal(snap.sessions[0].peer, "192.0.2.10")
+assert.equal(snap.sessions[0].user.includes("<"), false)
+assert.equal(snap.sessions[0].id.includes("<"), false)
+assert.equal(snap.sessions[1].peer, "198.51.100.5")
+assert.equal(snap.sessions[1].connections, 2)
+
+// 3. Oversized session list is bounded to 64
+const manyLines = ["META\t1\t22"]
+for (let i = 0; i < 100; i++) {
+  manyLines.push(`SESSION\ts${i}\talice\t192.0.2.${i}\tpts/0\t10\tlogind\t1\t22`)
+}
+assert.equal(ctx.parseProbeOutput(manyLines.join("\n")).count, 64)
+
+// 4. Empty / invalid input degrades gracefully
+const emptySnap = ctx.parseProbeOutput("")
+assert.equal(emptySnap.sshdRunning, false)
+assert.deepEqual(Array.from(emptySnap.ports), [22])
+assert.equal(emptySnap.count, 0)
+
+// 5. Duration formatting
+assert.equal(ctx.formatDuration(45), "45s")
+assert.equal(ctx.formatDuration(125), "2m")
+assert.equal(ctx.formatDuration(3665), "1h 1m")
+assert.equal(ctx.formatDuration(90000), "1d 1h")
+
+// 6. Newly connected session detection & copy target
+const prev = [{ id: "3", user: "alice", peer: "192.0.2.10" }]
+const cur = [
+  { id: "3", user: "alice", peer: "192.0.2.10" },
+  { id: "4", user: "alice", peer: "198.51.100.9" }
+]
+const added = ctx.newlyConnected(prev, cur)
+assert.equal(added.length, 1)
+assert.equal(added[0].peer, "198.51.100.9")
+assert.equal(ctx.sessionCopyTarget({ user: "alice", peer: "192.0.2.10" }), "alice@192.0.2.10")
+assert.equal(ctx.sessionCopyTarget({ user: "", peer: "192.0.2.10" }), "192.0.2.10")
+
+// 7. Contrast ink selection across light and dark urgent colors
+assert.equal(ctx.contrastForeground(0.9, 0.5, 0.5), "#111518")
+assert.equal(ctx.contrastForeground(0.2, 0.05, 0.05), "#f7f8f9")
+
+console.log("model.test.mjs passed")

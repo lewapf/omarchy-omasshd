@@ -1,0 +1,35 @@
+{
+  "title": "Omasshd",
+  "label": "SSH",
+  "status.active": {
+    "one": "%1 active",
+    "other": "%1 active"
+  },
+  "status.idle": "No sessions",
+  "sshd.running": "sshd listening (%1)",
+  "sshd.stopped": "sshd inactive",
+  "tooltip.active": {
+    "one": "Omasshd: 1 active incoming SSH session (%1)",
+    "other": "Omasshd: %1 active incoming SSH sessions (%2)"
+  },
+  "tooltip.idle": "Omasshd: no active incoming SSH sessions",
+  "empty.body": "No incoming SSH sessions are currently connected to this machine.",
+  "session.tunnel": "SSH connection",
+  "session.notty": "non-interactive",
+  "session.sftp": "SFTP",
+  "session.tailscale": "Tailscale SSH",
+  "session.started": "Connected %1 ago",
+  "session.port": "port %1",
+  "session.connections": {
+    "one": "%1 conn",
+    "other": "%1 conns"
+  },
+  "session.copied": "Copied",
+  "action.refresh": "Refresh",
+  "hint.refresh": "Click session to copy · right-click badge to refresh",
+  "notify.connectedTitle": "Omasshd — SSH Connected",
+  "notify.connectedBody": "%1 from %2",
+  "notify.connectedPeerOnly": "Connection from %1",
+  "notify.disconnectedTitle": "Omasshd — SSH Ended",
+  "notify.disconnectedBody": "All incoming SSH sessions have disconnected"
+}
