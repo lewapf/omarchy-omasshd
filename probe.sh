@@ -2,7 +2,7 @@
 # Omasshd — probe active incoming SSH sessions in pure Bash (no Python, no root).
 # Emits tab-separated records:
 #   META    <sshdRunning:0|1>  <ports_csv>
-#   SESSION <id> <user> <peer> <kind> <ageSec> <source> <connections> <localPort>
+#   SESSION <id> <user> <peer> <kind> <ageSec> <source> <connections> <localPort> <workerPid>
 
 set -u
 
@@ -84,23 +84,30 @@ if [[ -r /proc/uptime ]]; then
 fi
 
 # Inspect only sshd / sftp-server processes (avoids scanning every system PID).
+my_uid="$(id -u)"
 declare -A proc_etimes=()
 declare -A proc_ppid=()
 declare -A proc_kind=()
+declare -A proc_worker_pid=()
 declare -A sftp_parent=()
 
 while IFS= read -r line; do
   [[ -n "$line" ]] || continue
-  read -r pid ppid etimes comm args <<< "$line"
+  read -r pid ppid uid etimes comm args <<< "$line"
   [[ "$pid" =~ ^[0-9]+$ ]] || continue
   proc_etimes["$pid"]="$etimes"
   proc_ppid["$pid"]="$ppid"
   if [[ "$comm" == "sftp-server" || "$args" == *sftp-server* ]]; then
     sftp_parent["$ppid"]=1
-  elif [[ "$args" =~ @([^[:space:]]+) ]]; then
-    proc_kind["$ppid"]="${BASH_REMATCH[1]}"
+  else
+    if [[ "$uid" == "$my_uid" ]] && [[ "$comm" == "sshd-session" || "$comm" == "sshd" ]]; then
+      proc_worker_pid["$ppid"]="$pid"
+    fi
+    if [[ "$args" =~ @([^[:space:]]+) ]]; then
+      proc_kind["$ppid"]="${BASH_REMATCH[1]}"
+    fi
   fi
-done < <(ps -C sshd,sshd-session,sftp-server -o pid=,ppid=,etimes=,comm=,args= 2>/dev/null || true)
+done < <(ps -C sshd,sshd-session,sftp-server -o pid=,ppid=,uid=,etimes=,comm=,args= 2>/dev/null || true)
 
 # Propagate sftp-server detection up to the session leader PID.
 for child_pid in "${!sftp_parent[@]}"; do
@@ -214,13 +221,16 @@ while IFS= read -r line; do
     local_port="${tcp_port_by_peer[$s_peer]:-0}"
   fi
 
-  printf 'SESSION\t%s\t%s\t%s\t%s\t%s\tlogind\t1\t%s\n' \
+  worker_pid="${proc_worker_pid[$s_leader]:-0}"
+
+  printf 'SESSION\t%s\t%s\t%s\t%s\t%s\tlogind\t1\t%s\t%s\n' \
     "$(sanitize_field "$s_id")" \
     "$(sanitize_field "$s_user")" \
     "$(sanitize_field "$s_peer")" \
     "$(sanitize_field "$kind")" \
     "$age_sec" \
-    "$local_port"
+    "$local_port" \
+    "$worker_pid"
 done < <(loginctl list-sessions --no-legend 2>/dev/null || true)
 
 # Any leftover established SSH sockets (e.g. `ssh -N` port forwards without PAM).
@@ -229,7 +239,7 @@ for peer_ip in "${!tcp_count_by_peer[@]}"; do
   (( rem > 0 )) || continue
   lport="${tcp_port_by_peer[$peer_ip]:-22}"
   pport="${tcp_peerport_by_peer[$peer_ip]:-0}"
-  printf 'SESSION\t%s\t\t%s\ttunnel\t0\tsocket\t%s\t%s\n' \
+  printf 'SESSION\t%s\t\t%s\ttunnel\t0\tsocket\t%s\t%s\t0\n' \
     "$(sanitize_field "tcp-${peer_ip}-${pport}")" \
     "$(sanitize_field "$peer_ip")" \
     "$rem" \

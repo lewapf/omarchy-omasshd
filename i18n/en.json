@@ -25,6 +25,9 @@
     "other": "%1 conns"
   },
   "session.copied": "Copied",
+  "action.disconnect": "Close",
+  "action.confirmDisconnect": "Confirm?",
+  "action.disconnecting": "Closing…",
   "action.refresh": "Refresh",
   "hint.refresh": "Click a session to copy",
   "notify.connectedTitle": "Omasshd — SSH Connected",

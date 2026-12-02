@@ -59,6 +59,8 @@ function parseProbeOutput(raw) {
       if (!isFinite(connections) || connections < 1) connections = 1
       var localPort = parseInt(cols[8], 10)
       if (!isFinite(localPort) || localPort < 0 || localPort > 65535) localPort = 0
+      var workerPid = parseInt(cols[9], 10)
+      if (!isFinite(workerPid) || workerPid < 0) workerPid = 0
 
       sessions.push({
         id: id,
@@ -68,7 +70,8 @@ function parseProbeOutput(raw) {
         ageSec: ageSec,
         source: source,
         connections: connections,
-        localPort: localPort
+        localPort: localPort,
+        workerPid: workerPid
       })
     }
   }
@@ -114,6 +117,13 @@ function sessionCopyTarget(session) {
   if (peer === "") return ""
   var user = safePlainText(session.user, 48)
   return user !== "" ? (user + "@" + peer) : peer
+}
+
+function canDisconnect(session) {
+  if (!session) return false
+  if (typeof session.workerPid === "number" && session.workerPid > 1) return true
+  if (session.source === "logind" && /^[A-Za-z0-9._-]+$/.test(String(session.id || ""))) return true
+  return false
 }
 
 function uniquePeers(sessions) {

@@ -6,7 +6,7 @@ An [Omarchy](https://omarchy.org/) bar-widget plugin that gives you an unmistaka
 - **Zero clutter when idle** — hides completely by default when nobody is connected (configurable via `hideWhenIdle`)
 - **Pure Bash probe, zero Python, no root** — reads `systemd-logind` (`loginctl`), established `sshd` sockets (`ss`), and targeted `sshd`/`sftp-server` processes (`ps`) without elevated privileges or external dependencies
 - **Catches every session type** — interactive shells (`pts/X`), non-TTY sessions, SFTP sessions, Tailscale SSH, custom `Port` / `ListenAddress` configs, and port-forward-only tunnels (`ssh -N`)
-- **Click-to-inspect popup** — scrollable `PopupCard` showing each session's user, peer IP, kind, local port, connection duration, and `sshd` listening status; click any session card to copy `user@peer` via `wl-copy`
+- **Click-to-inspect & close sessions** — scrollable `PopupCard` showing each session's user, peer IP, kind, local port, connection duration, and `sshd` listening status; click a session card to copy `user@peer` via `wl-copy`, or use the two-step **Close → Confirm?** button to disconnect an active session straight from the popup (terminates your own `sshd-session` worker with no root required, or falls back to `loginctl terminate-session`)
 - **Multi-monitor safe** — shared singleton store with leader election runs a single probe loop across all monitors and fires at most one desktop notification per connect/disconnect transition
 - **Theme, motion, and i18n native** — follows Omarchy's active theme live, respects `omarchy toggle animations`, supports horizontal and vertical bars, and ships `i18n/en.json`
 - **Shell IPC** — trigger an instant refresh or toggle the popup via `omarchy-shell omasshd <refresh|open|close|toggle>`

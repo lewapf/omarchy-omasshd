@@ -25,8 +25,11 @@ BarWidget {
   property bool popupOpen: false
   property bool previewMode: false
   property string copiedSessionKey: ""
+  property string confirmDisconnectKey: ""
+  property string disconnectingKey: ""
 
   readonly property bool opened: popupOpen
+  readonly property real openPanelIndicatorWidth: root.hasActiveSessions ? pill.width : button.iconPaintedWidth
 
   readonly property bool hideWhenIdle: setting("hideWhenIdle", true)
   readonly property bool showLabel: setting("showLabel", true)
@@ -36,6 +39,10 @@ BarWidget {
 
   readonly property string probeScriptPath: decodeURIComponent(
     Qt.resolvedUrl("probe.sh").toString()
+  ).replace(/^(?:file|qs):\/\//, "")
+
+  readonly property string disconnectScriptPath: decodeURIComponent(
+    Qt.resolvedUrl("disconnect.sh").toString()
   ).replace(/^(?:file|qs):\/\//, "")
 
   readonly property bool hasActiveSessions: sessionCount > 0
@@ -77,6 +84,7 @@ BarWidget {
 
   function close() {
     popupOpen = false
+    confirmDisconnectKey = ""
   }
 
   function toggle() {
@@ -121,6 +129,26 @@ BarWidget {
     Quickshell.execDetached(["wl-copy", "--", target])
     copiedSessionKey = Model.sessionKey(session)
     copyFeedbackTimer.restart()
+  }
+
+  function requestDisconnect(session) {
+    if (!Model.canDisconnect(session) || disconnectProcess.running) return
+    var key = Model.sessionKey(session)
+    if (confirmDisconnectKey !== key) {
+      confirmDisconnectKey = key
+      confirmResetTimer.restart()
+      return
+    }
+    confirmResetTimer.stop()
+    confirmDisconnectKey = ""
+    disconnectingKey = key
+    disconnectProcess.command = [
+      "bash",
+      root.disconnectScriptPath,
+      String(session.id || ""),
+      String(session.workerPid || 0)
+    ]
+    disconnectProcess.running = true
   }
 
   function kindLabel(kind) {
@@ -200,6 +228,13 @@ BarWidget {
     onTriggered: root.copiedSessionKey = ""
   }
 
+  Timer {
+    id: confirmResetTimer
+    interval: 3500
+    repeat: false
+    onTriggered: root.confirmDisconnectKey = ""
+  }
+
   Process {
     id: probeProcess
     command: ["bash", root.probeScriptPath]
@@ -215,6 +250,27 @@ BarWidget {
     }
   }
 
+  Process {
+    id: disconnectProcess
+    onExited: function() {
+      root.disconnectingKey = ""
+      root.refresh()
+    }
+  }
+
+  FontMetrics {
+    id: pillLabelMetrics
+    font.family: button.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    font.bold: true
+  }
+
+  FontMetrics {
+    id: captionMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+  }
+
   WidgetButton {
     id: button
     anchors.fill: parent
@@ -226,10 +282,10 @@ BarWidget {
     labelVisible: !root.hasActiveSessions
     hasVisualContent: root.widgetShown
     fixedWidth: root.hasActiveSessions
-      ? (root.vertical ? button.barSize : Math.ceil(pill.implicitWidth + Style.space(6)))
+      ? (root.vertical ? button.barSize : Math.ceil(pill.implicitWidth + Style.space(8)))
       : -1
     fixedHeight: root.hasActiveSessions
-      ? (root.vertical ? Math.ceil(pill.implicitHeight + Style.space(6)) : button.barSize)
+      ? (root.vertical ? Math.ceil(pill.implicitHeight + Style.space(8)) : button.barSize)
       : -1
     tooltipText: root.computedTooltip
 
@@ -241,8 +297,9 @@ BarWidget {
       }
     }
 
-    // Solid high-contrast urgent pill so it pops crisply on transparent,
-    // glassy, and opaque bars over any wallpaper.
+    // Solid high-contrast urgent pill optically centered on the bar midline so
+    // it aligns cleanly with neighboring icons and clock text on transparent,
+    // glassy, and opaque bars.
     Rectangle {
       id: pill
       visible: root.hasActiveSessions
@@ -250,10 +307,10 @@ BarWidget {
       scale: button.pressScale
       implicitWidth: root.vertical
         ? Math.max(Style.space(22), button.barSize - Style.space(6))
-        : pillContent.implicitWidth + Style.space(14)
+        : pillContent.implicitWidth + Style.space(16)
       implicitHeight: root.vertical
         ? pillVerticalContent.implicitHeight + Style.space(12)
-        : Math.max(Style.space(18), Math.min(button.barSize - Style.space(6), Style.space(20)))
+        : Math.max(Style.space(18), Math.min(button.barSize - Style.space(8), Style.space(20)))
       width: implicitWidth
       height: implicitHeight
       radius: Style.cornerRadius > 0
@@ -272,8 +329,8 @@ BarWidget {
         Rectangle {
           id: liveDot
           anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(6)
-          height: Style.space(6)
+          width: Style.space(5.5)
+          height: Style.space(5.5)
           radius: width / 2
           color: root.pillInk
 
@@ -295,26 +352,37 @@ BarWidget {
           }
         }
 
-        Text {
-          textFormat: Text.PlainText
+        OpticalGlyph {
           anchors.verticalCenter: parent.verticalCenter
+          width: Style.bar.iconSize
+          height: Style.bar.iconSize
           text: root.sshGlyph
+          fontFamily: button.fontFamily
+          fontSize: Style.font.body
+          paintedSize: Style.bar.iconSize
           color: root.pillInk
-          font.family: button.fontFamily
-          font.pixelSize: Style.bar.iconSize
-          renderType: Text.NativeRendering
         }
 
-        Text {
-          textFormat: Text.PlainText
+        Item {
           visible: root.barBadgeLabel !== ""
           anchors.verticalCenter: parent.verticalCenter
-          text: root.barBadgeLabel
-          color: root.pillInk
-          font.family: button.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          font.bold: true
-          renderType: Text.NativeRendering
+          implicitWidth: pillLabelText.implicitWidth
+          implicitHeight: pillLabelText.implicitHeight
+          width: implicitWidth
+          height: implicitHeight
+
+          Text {
+            id: pillLabelText
+            textFormat: Text.PlainText
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: (pillLabelMetrics.descent - pillLabelMetrics.ascent + pillLabelMetrics.tightBoundingRect("H").height) / 2
+            text: root.barBadgeLabel
+            color: root.pillInk
+            font.family: button.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            renderType: Text.NativeRendering
+          }
         }
       }
 
@@ -326,21 +394,22 @@ BarWidget {
 
         Rectangle {
           anchors.horizontalCenter: parent.horizontalCenter
-          width: Style.space(6)
-          height: Style.space(6)
+          width: Style.space(5.5)
+          height: Style.space(5.5)
           radius: width / 2
           color: root.pillInk
           opacity: liveDot.opacity
         }
 
-        Text {
-          textFormat: Text.PlainText
+        OpticalGlyph {
           anchors.horizontalCenter: parent.horizontalCenter
+          width: Style.bar.iconSize
+          height: Style.bar.iconSize
           text: root.sshGlyph
+          fontFamily: button.fontFamily
+          fontSize: Style.font.body
+          paintedSize: Style.bar.iconSize
           color: root.pillInk
-          font.family: button.fontFamily
-          font.pixelSize: Style.bar.iconSize
-          renderType: Text.NativeRendering
         }
 
         Text {
@@ -364,7 +433,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(330))
+    contentWidth: popup.fittedContentWidth(Style.space(340))
     contentHeight: popup.fittedContentHeight(cardColumn.implicitHeight)
 
     Column {
@@ -372,6 +441,8 @@ BarWidget {
       width: parent.width
       spacing: Style.space(10)
       LayoutMirroring.childrenInherit: true
+      focus: root.popupOpen
+      Keys.onEscapePressed: root.close()
 
       // Header row: title + live count badge
       Item {
@@ -384,13 +455,15 @@ BarWidget {
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(7)
 
-          Text {
-            textFormat: Text.PlainText
+          OpticalGlyph {
             anchors.verticalCenter: parent.verticalCenter
+            width: Style.font.subtitle
+            height: Style.font.subtitle
             text: root.sshGlyph
+            fontFamily: Style.font.family
+            fontSize: Style.font.subtitle
+            paintedSize: Style.font.subtitle
             color: root.hasActiveSessions ? root.alertColor : root.popupSecondaryText
-            font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
           }
 
           Text {
@@ -409,7 +482,7 @@ BarWidget {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           implicitWidth: statusBadgeText.implicitWidth + Style.space(14)
-          implicitHeight: statusBadgeText.implicitHeight + Style.space(6)
+          implicitHeight: Math.max(Style.space(20), statusBadgeText.implicitHeight + Style.space(6))
           width: implicitWidth
           height: implicitHeight
           radius: Style.cornerRadius > 0 ? Math.min(height / 2, Style.cornerRadius) : Style.space(3)
@@ -425,6 +498,7 @@ BarWidget {
             id: statusBadgeText
             textFormat: Text.PlainText
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
             text: root.hasActiveSessions
               ? strings.tn("status.active", root.sessionCount).arg(Commons.I18n.formatNumber(root.sessionCount))
               : strings.t("status.idle")
@@ -489,10 +563,14 @@ BarWidget {
             Rectangle {
               id: sessionCard
               required property var modelData
-              readonly property bool isCopied: root.copiedSessionKey !== "" && root.copiedSessionKey === Model.sessionKey(modelData)
+              readonly property string sKey: Model.sessionKey(modelData)
+              readonly property bool isCopied: root.copiedSessionKey !== "" && root.copiedSessionKey === sKey
+              readonly property bool isConfirming: root.confirmDisconnectKey !== "" && root.confirmDisconnectKey === sKey
+              readonly property bool isDisconnecting: root.disconnectingKey !== "" && root.disconnectingKey === sKey
+              readonly property bool disconnectable: Model.canDisconnect(modelData)
 
               width: parent.width
-              implicitHeight: sessionRowColumn.implicitHeight + Style.space(14)
+              implicitHeight: sessionRowColumn.implicitHeight + Style.space(16)
               height: implicitHeight
               radius: Style.cornerRadius > 0 ? Math.min(Style.space(6), Style.cornerRadius) : Style.space(3)
               color: sessionMouse.containsMouse
@@ -503,6 +581,14 @@ BarWidget {
                 ? Util.alpha(root.alertColor, 0.65)
                 : Util.alpha(root.alertColor, 0.45)
 
+              MouseArea {
+                id: sessionMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.copySession(sessionCard.modelData)
+              }
+
               Column {
                 id: sessionRowColumn
                 anchors.left: parent.left
@@ -510,8 +596,9 @@ BarWidget {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Style.space(10)
                 anchors.rightMargin: Style.space(10)
-                spacing: Style.space(4)
+                spacing: Style.space(6)
 
+                // Top row: user@peer + session kind chip
                 Item {
                   width: parent.width
                   height: Math.max(peerLine.implicitHeight, kindTag.implicitHeight)
@@ -521,7 +608,7 @@ BarWidget {
                     textFormat: Text.PlainText
                     anchors.left: parent.left
                     anchors.right: kindTag.left
-                    anchors.rightMargin: Style.space(6)
+                    anchors.rightMargin: Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: modelData.user !== ""
@@ -537,8 +624,8 @@ BarWidget {
                     id: kindTag
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: kindTagText.implicitWidth + Style.space(10)
-                    implicitHeight: kindTagText.implicitHeight + Style.space(4)
+                    implicitWidth: kindTagText.implicitWidth + Style.space(12)
+                    implicitHeight: Math.max(Style.space(18), kindTagText.implicitHeight + Style.space(4))
                     width: implicitWidth
                     height: implicitHeight
                     radius: Style.space(3)
@@ -554,6 +641,7 @@ BarWidget {
                       id: kindTagText
                       textFormat: Text.PlainText
                       anchors.centerIn: parent
+                      anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
                       text: sessionCard.isCopied
                         ? strings.t("session.copied")
                         : root.kindLabel(modelData.kind)
@@ -565,38 +653,85 @@ BarWidget {
                   }
                 }
 
-                Text {
-                  textFormat: Text.PlainText
+                // Bottom row: connection age/port metadata + guarded Close button
+                Item {
                   width: parent.width
-                  elide: Text.ElideRight
-                  color: root.popupSecondaryText
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.caption
-                  text: {
-                    var parts = []
-                    if (modelData.ageSec > 0) {
-                      parts.push(strings.t("session.started").arg(Model.formatDuration(modelData.ageSec)))
+                  height: Math.max(metaLine.implicitHeight, disconnectBtn.visible ? disconnectBtn.implicitHeight : 0)
+
+                  Text {
+                    id: metaLine
+                    textFormat: Text.PlainText
+                    anchors.left: parent.left
+                    anchors.right: disconnectBtn.visible ? disconnectBtn.left : parent.right
+                    anchors.rightMargin: disconnectBtn.visible ? Style.space(8) : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    color: root.popupSecondaryText
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    text: {
+                      var parts = []
+                      if (modelData.ageSec > 0) {
+                        parts.push(strings.t("session.started").arg(Model.formatDuration(modelData.ageSec)))
+                      }
+                      if (modelData.localPort > 0) {
+                        parts.push(strings.t("session.port").arg(Commons.I18n.formatNumber(modelData.localPort)))
+                      }
+                      if (modelData.connections > 1) {
+                        parts.push(
+                          strings.tn("session.connections", modelData.connections)
+                            .arg(Commons.I18n.formatNumber(modelData.connections))
+                        )
+                      }
+                      return parts.length > 0 ? parts.join(" · ") : strings.t("session.tunnel")
                     }
-                    if (modelData.localPort > 0) {
-                      parts.push(strings.t("session.port").arg(Commons.I18n.formatNumber(modelData.localPort)))
+                  }
+
+                  Rectangle {
+                    id: disconnectBtn
+                    visible: sessionCard.disconnectable
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: disconnectBtnText.implicitWidth + Style.space(12)
+                    implicitHeight: Math.max(Style.space(18), disconnectBtnText.implicitHeight + Style.space(4))
+                    width: implicitWidth
+                    height: implicitHeight
+                    radius: Style.cornerRadius > 0 ? Math.min(Style.space(4), Style.cornerRadius) : Style.space(2)
+                    color: sessionCard.isConfirming
+                      ? root.alertColor
+                      : (disconnectArea.containsMouse
+                        ? Util.alpha(root.alertColor, 0.35)
+                        : Util.alpha(root.popupText, 0.1))
+                    border.width: 1
+                    border.color: sessionCard.isConfirming
+                      ? Util.alpha(root.pillInk, 0.25)
+                      : Util.alpha(root.alertColor, 0.55)
+
+                    Text {
+                      id: disconnectBtnText
+                      textFormat: Text.PlainText
+                      anchors.centerIn: parent
+                      anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
+                      text: sessionCard.isDisconnecting
+                        ? strings.t("action.disconnecting")
+                        : (sessionCard.isConfirming
+                          ? strings.t("action.confirmDisconnect")
+                          : strings.t("action.disconnect"))
+                      color: sessionCard.isConfirming ? root.pillInk : root.popupText
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: sessionCard.isConfirming
                     }
-                    if (modelData.connections > 1) {
-                      parts.push(
-                        strings.tn("session.connections", modelData.connections)
-                          .arg(Commons.I18n.formatNumber(modelData.connections))
-                      )
+
+                    MouseArea {
+                      id: disconnectArea
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.requestDisconnect(sessionCard.modelData)
                     }
-                    return parts.length > 0 ? parts.join(" · ") : strings.t("session.tunnel")
                   }
                 }
-              }
-
-              MouseArea {
-                id: sessionMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.copySession(sessionCard.modelData)
               }
             }
           }
@@ -627,7 +762,7 @@ BarWidget {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           implicitWidth: refreshBtnText.implicitWidth + Style.space(16)
-          implicitHeight: refreshBtnText.implicitHeight + Style.space(8)
+          implicitHeight: Math.max(Style.space(22), refreshBtnText.implicitHeight + Style.space(8))
           width: implicitWidth
           height: implicitHeight
           radius: Style.cornerRadius > 0 ? Math.min(Style.space(4), Style.cornerRadius) : Style.space(2)
@@ -641,6 +776,7 @@ BarWidget {
             id: refreshBtnText
             textFormat: Text.PlainText
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
             text: strings.t("action.refresh")
             color: root.popupText
             font.family: Style.font.family

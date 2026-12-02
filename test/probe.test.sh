@@ -4,9 +4,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROBE="$SCRIPT_DIR/../probe.sh"
+DISCONNECT="$SCRIPT_DIR/../disconnect.sh"
 
 # 1. Bash syntax check
 bash -n "$PROBE"
+bash -n "$DISCONNECT"
 
 # 2. Live run emits META header and valid TSV columns
 out="$("$PROBE")"
