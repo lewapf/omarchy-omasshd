@@ -2,24 +2,24 @@
   "schemaVersion": 1,
   "id": "io.github.lewapf.omasshd",
   "name": "Omasshd",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Pawel Furman",
   "license": "MIT",
-  "description": "High-contrast Omarchy bar indicator and session details whenever an incoming SSH session is active on this machine.",
+  "description": "High-contrast Omarchy bar indicator and session manager whenever an incoming SSH session is active on this machine.",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "Omasshd",
-    "description": "Highlights active incoming SSH sessions in the bar with peer details on click",
+    "description": "Highlights active incoming SSH sessions in the bar with peer details and one-click disconnect",
     "category": "System",
     "aliases": ["omasshd", "sshd", "ssh-sessions"],
     "allowMultiple": false,
     "defaultSection": "centerEnd",
     "defaults": {
       "hideWhenIdle": true,
-      "showLabel": true,
+      "inlineMode": "label",
       "notifyOnChange": true,
       "pulseIndicator": true,
       "pollIntervalSec": 3
@@ -32,10 +32,11 @@
         "defaultValue": true
       },
       {
-        "key": "showLabel",
-        "type": "bool",
-        "label": "Show SSH text next to icon",
-        "defaultValue": true
+        "key": "inlineMode",
+        "type": "enum",
+        "label": "Inline badge text",
+        "options": ["label", "peer", "count", "icon"],
+        "defaultValue": "label"
       },
       {
         "key": "notifyOnChange",

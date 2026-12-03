@@ -162,3 +162,22 @@ function contrastForeground(r, g, b) {
   var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
   return lum >= 0.36 ? "#111518" : "#f7f8f9"
 }
+
+// Compute the inline text rendered inside the active bar pill.
+function formatBarLabel(mode, baseLabel, sessions, count, formatNumberFn) {
+  var m = String(mode || "label")
+  if (m === "icon") return ""
+  var fmt = typeof formatNumberFn === "function" ? formatNumberFn : function(n) { return String(n) }
+  var n = parseInt(count, 10)
+  if (!isFinite(n) || n <= 0) return ""
+  if (m === "count") return fmt(n)
+  if (m === "peer") {
+    var peers = uniquePeers(sessions)
+    if (peers.length > 0) {
+      var first = peers[0]
+      return n > 1 ? (first + " +" + fmt(n - 1)) : first
+    }
+  }
+  var base = safePlainText(baseLabel || "SSH", 16) || "SSH"
+  return n > 1 ? (base + " " + fmt(n)) : base
+}

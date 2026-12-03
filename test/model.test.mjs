@@ -72,4 +72,12 @@ assert.equal(ctx.sessionCopyTarget({ user: "", peer: "192.0.2.10" }), "192.0.2.1
 assert.equal(ctx.contrastForeground(0.9, 0.5, 0.5), "#111518")
 assert.equal(ctx.contrastForeground(0.2, 0.05, 0.05), "#f7f8f9")
 
+// 8. Inline bar badge formatting across all modes
+assert.equal(ctx.formatBarLabel("label", "SSH", cur, 1), "SSH")
+assert.equal(ctx.formatBarLabel("label", "SSH", cur, 2), "SSH 2")
+assert.equal(ctx.formatBarLabel("peer", "SSH", cur, 1), "192.0.2.10")
+assert.equal(ctx.formatBarLabel("peer", "SSH", cur, 2), "192.0.2.10 +1")
+assert.equal(ctx.formatBarLabel("count", "SSH", cur, 3), "3")
+assert.equal(ctx.formatBarLabel("icon", "SSH", cur, 2), "")
+
 console.log("model.test.mjs passed")

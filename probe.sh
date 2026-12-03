@@ -47,13 +47,23 @@ discover_ssh_ports() {
 }
 
 detect_sshd_running() {
-  if systemctl is-active --quiet sshd.service 2>/dev/null \
-     || systemctl is-active --quiet sshd.socket 2>/dev/null \
-     || pgrep -x sshd >/dev/null 2>&1; then
+  if pgrep -x sshd >/dev/null 2>&1; then
     printf '1'
-  else
-    printf '0'
+    return
   fi
+  # Also detect socket-activated sshd listening on configured SSH port(s).
+  local line local_ep local_port
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    read -r _ _ _ local_ep _ <<< "$line"
+    [[ -n "$local_ep" ]] || continue
+    local_port="${local_ep##*:}"
+    if [[ "$local_port" =~ ^[0-9]+$ && -n "${port_lookup[$local_port]:-}" ]]; then
+      printf '1'
+      return
+    fi
+  done < <(ss -tnlH 2>/dev/null || true)
+  printf '0'
 }
 
 strip_ipv6_mapped() {
@@ -73,6 +83,13 @@ sanitize_field() {
 }
 
 ports_csv="$(discover_ssh_ports)"
+
+declare -A port_lookup=()
+IFS=, read -ra port_arr <<< "$ports_csv"
+for p in "${port_arr[@]}"; do
+  port_lookup["$p"]=1
+done
+
 sshd_running="$(detect_sshd_running)"
 
 # Monotonic seconds since boot for zero-fork session duration math.
@@ -119,12 +136,6 @@ for child_pid in "${!sftp_parent[@]}"; do
 done
 
 # Collect established TCP connections targeting our sshd port(s).
-declare -A port_lookup=()
-IFS=, read -ra port_arr <<< "$ports_csv"
-for p in "${port_arr[@]}"; do
-  port_lookup["$p"]=1
-done
-
 declare -A tcp_count_by_peer=()
 declare -A tcp_port_by_peer=()
 declare -A tcp_peerport_by_peer=()

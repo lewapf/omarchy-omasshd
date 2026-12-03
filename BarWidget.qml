@@ -32,7 +32,11 @@ BarWidget {
   readonly property real openPanelIndicatorWidth: root.hasActiveSessions ? pill.width : button.iconPaintedWidth
 
   readonly property bool hideWhenIdle: setting("hideWhenIdle", true)
-  readonly property bool showLabel: setting("showLabel", true)
+  readonly property string inlineMode: {
+    var raw = setting("inlineMode", "")
+    if (raw === "label" || raw === "peer" || raw === "count" || raw === "icon") return raw
+    return setting("showLabel", true) ? "label" : "icon"
+  }
   readonly property bool notifyOnChange: setting("notifyOnChange", true)
   readonly property bool pulseIndicator: setting("pulseIndicator", true)
   readonly property int pollIntervalMs: Math.max(1000, Math.min(30000, Number(setting("pollIntervalSec", 3)) * 1000))
@@ -56,11 +60,18 @@ BarWidget {
 
   readonly property var activePeers: Model.uniquePeers(sessions)
 
-  readonly property string barBadgeLabel: {
-    if (!showLabel) return ""
-    var base = strings.t("label")
-    if (sessionCount > 1) return base + " " + Commons.I18n.formatNumber(sessionCount)
-    return base
+  readonly property string barBadgeLabel: Model.formatBarLabel(
+    root.inlineMode,
+    strings.t("label"),
+    root.sessions,
+    root.sessionCount,
+    Commons.I18n.formatNumber
+  )
+
+  function opticalCenterOffset(metrics, sample, boxHeight) {
+    var rect = metrics.tightBoundingRect(sample)
+    if (!rect || rect.height <= 0 || boxHeight <= 0) return 0
+    return Math.round((boxHeight / 2) - (metrics.ascent + rect.y + rect.height / 2))
   }
 
   readonly property string computedTooltip: {
@@ -297,7 +308,7 @@ BarWidget {
       }
     }
 
-    // Solid high-contrast urgent pill optically centered on the bar midline so
+    // Solid high-contrast capsule pill optically centered on the bar midline so
     // it aligns cleanly with neighboring icons and clock text on transparent,
     // glassy, and opaque bars.
     Rectangle {
@@ -305,6 +316,7 @@ BarWidget {
       visible: root.hasActiveSessions
       anchors.centerIn: parent
       scale: button.pressScale
+      readonly property real iconPx: Math.max(Style.space(10), Math.min(Style.bar.iconSize - Style.space(2), Style.font.bodySmall + Style.space(2)))
       implicitWidth: root.vertical
         ? Math.max(Style.space(22), button.barSize - Style.space(6))
         : pillContent.implicitWidth + Style.space(16)
@@ -314,8 +326,8 @@ BarWidget {
       width: implicitWidth
       height: implicitHeight
       radius: Style.cornerRadius > 0
-        ? Math.min(height / 2, Math.max(Style.space(4), Style.cornerRadius))
-        : Style.space(3)
+        ? Math.round(height / 2)
+        : Style.space(2)
       color: root.alertColor
       border.width: Math.max(1, Math.round(Style.spaceReal(1)))
       border.color: Util.alpha(root.pillInk, 0.28)
@@ -354,12 +366,12 @@ BarWidget {
 
         OpticalGlyph {
           anchors.verticalCenter: parent.verticalCenter
-          width: Style.bar.iconSize
-          height: Style.bar.iconSize
+          width: pill.iconPx
+          height: pill.iconPx
           text: root.sshGlyph
           fontFamily: button.fontFamily
-          fontSize: Style.font.body
-          paintedSize: Style.bar.iconSize
+          fontSize: pill.iconPx
+          paintedSize: pill.iconPx
           color: root.pillInk
         }
 
@@ -367,7 +379,7 @@ BarWidget {
           visible: root.barBadgeLabel !== ""
           anchors.verticalCenter: parent.verticalCenter
           implicitWidth: pillLabelText.implicitWidth
-          implicitHeight: pillLabelText.implicitHeight
+          implicitHeight: pill.height
           width: implicitWidth
           height: implicitHeight
 
@@ -375,7 +387,7 @@ BarWidget {
             id: pillLabelText
             textFormat: Text.PlainText
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: (pillLabelMetrics.descent - pillLabelMetrics.ascent + pillLabelMetrics.tightBoundingRect("H").height) / 2
+            anchors.verticalCenterOffset: root.opticalCenterOffset(pillLabelMetrics, "SSH", pillLabelText.implicitHeight)
             text: root.barBadgeLabel
             color: root.pillInk
             font.family: button.fontFamily
@@ -403,12 +415,12 @@ BarWidget {
 
         OpticalGlyph {
           anchors.horizontalCenter: parent.horizontalCenter
-          width: Style.bar.iconSize
-          height: Style.bar.iconSize
+          width: pill.iconPx
+          height: pill.iconPx
           text: root.sshGlyph
           fontFamily: button.fontFamily
-          fontSize: Style.font.body
-          paintedSize: Style.bar.iconSize
+          fontSize: pill.iconPx
+          paintedSize: pill.iconPx
           color: root.pillInk
         }
 
@@ -498,7 +510,7 @@ BarWidget {
             id: statusBadgeText
             textFormat: Text.PlainText
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
+            anchors.verticalCenterOffset: root.opticalCenterOffset(captionMetrics, "H", statusBadgeText.implicitHeight)
             text: root.hasActiveSessions
               ? strings.tn("status.active", root.sessionCount).arg(Commons.I18n.formatNumber(root.sessionCount))
               : strings.t("status.idle")
@@ -641,7 +653,7 @@ BarWidget {
                       id: kindTagText
                       textFormat: Text.PlainText
                       anchors.centerIn: parent
-                      anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
+                      anchors.verticalCenterOffset: root.opticalCenterOffset(captionMetrics, "x", kindTagText.implicitHeight)
                       text: sessionCard.isCopied
                         ? strings.t("session.copied")
                         : root.kindLabel(modelData.kind)
@@ -711,7 +723,7 @@ BarWidget {
                       id: disconnectBtnText
                       textFormat: Text.PlainText
                       anchors.centerIn: parent
-                      anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
+                      anchors.verticalCenterOffset: root.opticalCenterOffset(captionMetrics, "H", disconnectBtnText.implicitHeight)
                       text: sessionCard.isDisconnecting
                         ? strings.t("action.disconnecting")
                         : (sessionCard.isConfirming
@@ -776,7 +788,7 @@ BarWidget {
             id: refreshBtnText
             textFormat: Text.PlainText
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: (captionMetrics.descent - captionMetrics.ascent + captionMetrics.tightBoundingRect("H").height) / 2
+            anchors.verticalCenterOffset: root.opticalCenterOffset(captionMetrics, "H", refreshBtnText.implicitHeight)
             text: strings.t("action.refresh")
             color: root.popupText
             font.family: Style.font.family
