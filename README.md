@@ -63,7 +63,7 @@ Configure from the Omarchy bar settings or with `omarchy bar set io.github.lewap
 - **Left-click** — toggle the session details popup (`Esc` or clicking outside dismisses it)
 - **Right-click** — force an immediate refresh
 - **Click a session card** — copy `user@peer` (or peer IP) to the clipboard
-- **Close → Confirm?** — disconnect an active incoming SSH session (sends `SIGTERM` directly to your own verified `sshd-session` worker PID with no root required, or falls back to `loginctl terminate-session`)
+- **Close → Confirm?** — disconnect an active incoming SSH session (sends `SIGTERM` to your own `sshd-session` worker only while it is verifiably still that session's process — same UID, recorded kernel start time, and inside the session's logind scope — with no root required, or falls back to `loginctl terminate-session`)
 - **IPC commands:**
   ```bash
   omarchy-shell omasshd refresh

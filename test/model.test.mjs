@@ -19,7 +19,8 @@ assert.equal(sanitized.includes("&"), false)
 // 2. TSV probe output parsing + bounds + sanitization
 const tsv = [
   "META\t1\t22,99999,bad,2222,22",
-  "SESSION\t<b>3</b>\t<img src=x>alice\t192.0.2.10\tpts/0\t125\tlogind\t1\t22\t5120",
+  "SESSION\t3<script>\t<img src=x>alice\t192.0.2.10\tpts/0\t125\tlogind\t1\t22\t5120\t987654",
+  "SESSION\t7\tbob\t192.0.2.20\tpts/1\t5\tlogind\t1\t22\t6000\t",
   "SESSION\tempty-peer\troot\t\tnotty\t10\tlogind\t1\t22\t0",
   "SESSION\ttcp-198.51.100.5-5555\t\t198.51.100.5\ttunnel\t0\tsocket\t2\t2222\t0"
 ].join("\n")
@@ -27,15 +28,23 @@ const tsv = [
 const snap = ctx.parseProbeOutput(tsv)
 assert.equal(snap.sshdRunning, true)
 assert.deepEqual(Array.from(snap.ports), [22, 2222])
-assert.equal(snap.count, 2)
+assert.equal(snap.count, 3)
 assert.equal(snap.sessions[0].peer, "192.0.2.10")
 assert.equal(snap.sessions[0].workerPid, 5120)
+assert.equal(snap.sessions[0].workerStart, "987654")
 assert.equal(ctx.canDisconnect(snap.sessions[0]), true)
+// A worker PID without a recorded start time is never trusted for signalling.
+assert.equal(snap.sessions[1].peer, "192.0.2.20")
+assert.equal(snap.sessions[1].workerPid, 0)
+assert.equal(snap.sessions[1].workerStart, "")
+assert.equal(ctx.canDisconnect(snap.sessions[1]), true)
 assert.equal(snap.sessions[0].user.includes("<"), false)
 assert.equal(snap.sessions[0].id.includes("<"), false)
-assert.equal(snap.sessions[1].peer, "198.51.100.5")
-assert.equal(snap.sessions[1].connections, 2)
-assert.equal(ctx.canDisconnect(snap.sessions[1]), false)
+assert.equal(snap.sessions[2].peer, "198.51.100.5")
+assert.equal(snap.sessions[2].connections, 2)
+assert.equal(ctx.canDisconnect(snap.sessions[2]), false)
+// Socket-only sessions are not logind-bound, so a stray PID never enables Close.
+assert.equal(ctx.canDisconnect({ id: "tcp-x", source: "socket", workerPid: 4242, workerStart: "1" }), false)
 
 // 3. Oversized session list is bounded to 64
 const manyLines = ["META\t1\t22"]

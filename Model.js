@@ -19,7 +19,7 @@ function safePlainText(value, limit) {
 
 // Parse TSV output emitted by probe.sh:
 //   META\t<sshdRunning:0|1>\t<ports_csv>
-//   SESSION\t<id>\t<user>\t<peer>\t<kind>\t<ageSec>\t<source>\t<connections>\t<localPort>
+//   SESSION\t<id>\t<user>\t<peer>\t<kind>\t<ageSec>\t<source>\t<connections>\t<localPort>\t<workerPid>\t<workerStart>
 function parseProbeOutput(raw) {
   var sshdRunning = false
   var ports = []
@@ -61,6 +61,8 @@ function parseProbeOutput(raw) {
       if (!isFinite(localPort) || localPort < 0 || localPort > 65535) localPort = 0
       var workerPid = parseInt(cols[9], 10)
       if (!isFinite(workerPid) || workerPid < 0) workerPid = 0
+      var workerStart = /^[0-9]{1,20}$/.test(String(cols[10] || "")) ? String(cols[10]) : ""
+      if (workerStart === "" || workerStart === "0") { workerPid = 0; workerStart = "" }
 
       sessions.push({
         id: id,
@@ -71,7 +73,8 @@ function parseProbeOutput(raw) {
         source: source,
         connections: connections,
         localPort: localPort,
-        workerPid: workerPid
+        workerPid: workerPid,
+        workerStart: workerStart
       })
     }
   }
@@ -121,9 +124,9 @@ function sessionCopyTarget(session) {
 
 function canDisconnect(session) {
   if (!session) return false
-  if (typeof session.workerPid === "number" && session.workerPid > 1) return true
-  if (session.source === "logind" && /^[A-Za-z0-9._-]+$/.test(String(session.id || ""))) return true
-  return false
+  // Every disconnect path is bound to a logind session: disconnect.sh only
+  // signals a worker PID that is still inside that session's scope.
+  return session.source === "logind" && /^[A-Za-z0-9._-]+$/.test(String(session.id || ""))
 }
 
 function uniquePeers(sessions) {
