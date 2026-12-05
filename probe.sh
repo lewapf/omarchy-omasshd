@@ -2,7 +2,7 @@
 # Omasshd — probe active incoming SSH sessions in pure Bash (no Python, no root).
 # Emits tab-separated records:
 #   META    <sshdRunning:0|1>  <ports_csv>
-#   SESSION <id> <user> <peer> <kind> <ageSec> <source> <connections> <localPort> <workerPid> <workerStart>
+#   SESSION <id> <user> <peer> <kind> <ageSec> <source> <connections> <localPort> <workerPid> <workerPidfsInode>
 #
 # Collection is bounded before anything is buffered or emitted, so a large
 # process or socket table cannot make background refreshes expensive.
@@ -91,17 +91,16 @@ sanitize_field() {
   printf '%s' "${s:0:96}"
 }
 
-# Kernel start time (clock ticks since boot, field 22 of /proc/<pid>/stat).
-# Lets disconnect.sh detect PID reuse before signalling.
-proc_starttime() {
-  local stat rest
-  local -a fields
-  read -r stat < "/proc/$1/stat" 2>/dev/null || return 1
-  rest="${stat##*) }"
-  read -ra fields <<< "$rest"
-  [[ "${fields[19]:-}" =~ ^[0-9]+$ ]] || return 1
-  printf '%s' "${fields[19]}"
+# pidfs inode of a process (util-linux getino, kernel >= 6.9). Unique for
+# the lifetime of the boot, so disconnect.sh can signal race-free via PID:inode.
+proc_pidfs_ino() {
+  local ino
+  [[ -n "$getino_bin" ]] || return 1
+  ino="$("$getino_bin" "$1" 2>/dev/null)" || return 1
+  [[ "$ino" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "$ino"
 }
+getino_bin="$(type -P getino || true)"
 
 ports_csv="$(discover_ssh_ports)"
 
@@ -259,9 +258,9 @@ while IFS= read -r line; do
   fi
 
   worker_pid="${proc_worker_pid[$s_leader]:-0}"
-  worker_start=0
+  worker_ino=0
   if (( worker_pid > 1 )); then
-    worker_start="$(proc_starttime "$worker_pid")" || { worker_pid=0; worker_start=0; }
+    worker_ino="$(proc_pidfs_ino "$worker_pid")" || { worker_pid=0; worker_ino=0; }
   fi
 
   printf 'SESSION\t%s\t%s\t%s\t%s\t%s\tlogind\t1\t%s\t%s\t%s\n' \
@@ -272,7 +271,7 @@ while IFS= read -r line; do
     "$age_sec" \
     "$local_port" \
     "$worker_pid" \
-    "$worker_start"
+    "$worker_ino"
   emitted=$(( emitted + 1 ))
 done < <(loginctl list-sessions --no-legend 2>/dev/null | head -n "$MAX_LOGIND_LINES" || true)
 

@@ -60,18 +60,25 @@ cp "$(command -v sleep)" "$fake_dir/sshd-session"
 "$fake_dir/sshd-session" 30 &
 fake_pid=$!
 sleep 0.1
-read -r fake_stat < "/proc/$fake_pid/stat"
-fake_rest="${fake_stat##*) }"
-read -ra fake_fields <<< "$fake_rest"
-fake_start="${fake_fields[19]}"
+fake_ino="$(getino "$fake_pid" 2>/dev/null || echo 1)"
 
-# Wrong start time (simulated PID reuse) -> untouched.
-bash "$DISCONNECT" "tcp-none" "$fake_pid" "$(( fake_start + 1 ))" || true
-# Right start time, but not inside session-<id>.scope -> untouched.
-bash "$DISCONNECT" "tcp-none" "$fake_pid" "$fake_start" || true
+# Wrong pidfs inode (simulated PID reuse) -> untouched.
+bash "$DISCONNECT" "tcp-none" "$fake_pid" "$(( fake_ino + 1 ))" || true
+# Right inode, but not inside session-<id>.scope -> untouched.
+bash "$DISCONNECT" "tcp-none" "$fake_pid" "$fake_ino" || true
+bash "$DISCONNECT" "999999" "$fake_pid" "$fake_ino" 2>/dev/null || true
 if ! kill -0 "$fake_pid" 2>/dev/null; then
   echo "FAIL: disconnect.sh signalled a process outside the confirmed session" >&2
   exit 1
+fi
+
+# 6. util-linux kill refuses PID:inode once the inode no longer matches,
+#    which is what makes the final signal race-free.
+if type -P getino >/dev/null && "$(type -P kill)" --version 2>/dev/null | grep -q pidfdino; then
+  if "$(type -P kill)" -s 0 -- "$fake_pid:$(( fake_ino + 1 ))" 2>/dev/null; then
+    echo "FAIL: kill accepted a mismatched PID:inode" >&2
+    exit 1
+  fi
 fi
 
 echo "probe.test.sh passed"

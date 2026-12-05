@@ -19,7 +19,7 @@ function safePlainText(value, limit) {
 
 // Parse TSV output emitted by probe.sh:
 //   META\t<sshdRunning:0|1>\t<ports_csv>
-//   SESSION\t<id>\t<user>\t<peer>\t<kind>\t<ageSec>\t<source>\t<connections>\t<localPort>\t<workerPid>\t<workerStart>
+//   SESSION\t<id>\t<user>\t<peer>\t<kind>\t<ageSec>\t<source>\t<connections>\t<localPort>\t<workerPid>\t<workerPidfsInode>
 function parseProbeOutput(raw) {
   var sshdRunning = false
   var ports = []
@@ -61,8 +61,9 @@ function parseProbeOutput(raw) {
       if (!isFinite(localPort) || localPort < 0 || localPort > 65535) localPort = 0
       var workerPid = parseInt(cols[9], 10)
       if (!isFinite(workerPid) || workerPid < 0) workerPid = 0
-      var workerStart = /^[0-9]{1,20}$/.test(String(cols[10] || "")) ? String(cols[10]) : ""
-      if (workerStart === "" || workerStart === "0") { workerPid = 0; workerStart = "" }
+      // pidfs inode: lets disconnect.sh signal race-free as PID:inode.
+      var workerIno = /^[0-9]{1,20}$/.test(String(cols[10] || "")) ? String(cols[10]) : ""
+      if (workerIno === "" || workerIno === "0") { workerPid = 0; workerIno = "" }
 
       sessions.push({
         id: id,
@@ -74,7 +75,7 @@ function parseProbeOutput(raw) {
         connections: connections,
         localPort: localPort,
         workerPid: workerPid,
-        workerStart: workerStart
+        workerIno: workerIno
       })
     }
   }

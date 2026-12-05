@@ -31,12 +31,12 @@ assert.deepEqual(Array.from(snap.ports), [22, 2222])
 assert.equal(snap.count, 3)
 assert.equal(snap.sessions[0].peer, "192.0.2.10")
 assert.equal(snap.sessions[0].workerPid, 5120)
-assert.equal(snap.sessions[0].workerStart, "987654")
+assert.equal(snap.sessions[0].workerIno, "987654")
 assert.equal(ctx.canDisconnect(snap.sessions[0]), true)
-// A worker PID without a recorded start time is never trusted for signalling.
+// A worker PID without a recorded pidfs inode is never trusted for signalling.
 assert.equal(snap.sessions[1].peer, "192.0.2.20")
 assert.equal(snap.sessions[1].workerPid, 0)
-assert.equal(snap.sessions[1].workerStart, "")
+assert.equal(snap.sessions[1].workerIno, "")
 assert.equal(ctx.canDisconnect(snap.sessions[1]), true)
 assert.equal(snap.sessions[0].user.includes("<"), false)
 assert.equal(snap.sessions[0].id.includes("<"), false)
@@ -44,7 +44,7 @@ assert.equal(snap.sessions[2].peer, "198.51.100.5")
 assert.equal(snap.sessions[2].connections, 2)
 assert.equal(ctx.canDisconnect(snap.sessions[2]), false)
 // Socket-only sessions are not logind-bound, so a stray PID never enables Close.
-assert.equal(ctx.canDisconnect({ id: "tcp-x", source: "socket", workerPid: 4242, workerStart: "1" }), false)
+assert.equal(ctx.canDisconnect({ id: "tcp-x", source: "socket", workerPid: 4242, workerIno: "1" }), false)
 
 // 3. Oversized session list is bounded to 64
 const manyLines = ["META\t1\t22"]

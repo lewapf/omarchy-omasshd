@@ -158,7 +158,7 @@ BarWidget {
       root.disconnectScriptPath,
       String(session.id || ""),
       String(session.workerPid || 0),
-      String(session.workerStart || "")
+      String(session.workerIno || "")
     ]
     disconnectProcess.running = true
   }

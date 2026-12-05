@@ -1,42 +1,55 @@
 #!/usr/bin/env bash
 # Omasshd — terminate a single incoming SSH session safely.
-# Usage: disconnect.sh <session_id> [worker_pid] [worker_starttime]
+# Usage: disconnect.sh <session_id> [worker_pid] [worker_pidfs_inode]
 #
-# Prefers sending SIGTERM to the current user's own sshd-session worker PID
-# (no root required). The PID is only signalled while it still provably
-# belongs to the confirmed session: same UID, sshd process name, the exact
-# kernel start time recorded by the probe (guards against PID reuse), and
-# membership in that logind session's cgroup scope. Identity is re-checked
-# immediately before every signal, including the SIGKILL escalation.
-# Falls back to `loginctl terminate-session <id>`, which is session-scoped.
+# Prefers signalling the current user's own sshd-session worker (no root).
+# The worker is addressed as PID:pidfs-inode and signalled with util-linux
+# kill(1), which opens a pidfd, checks the inode and sends the signal
+# through that pidfd (pidfd_send_signal). A pidfs inode is never reused, so
+# if the worker exits and its PID is recycled between the checks and the
+# signal, the kernel refuses to deliver it: no numeric PID is ever signalled.
+#
+# Before each signal the helper also confirms that this exact process is
+# still the confirmed session's worker: same UID, sshd process name, and
+# membership in that logind session's session-<id>.scope cgroup.
+#
+# If race-free signalling is unavailable (util-linux < 2.41 or kernel < 6.9)
+# or any check fails, it falls back to `loginctl terminate-session <id>`,
+# which is scoped to the selected session.
 
 set -u
 
 session_id="${1:-}"
 worker_pid="${2:-0}"
-worker_start="${3:-}"
+worker_ino="${3:-}"
 my_uid="$(id -u)"
 
 valid_session_id() {
   [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] && [[ "$session_id" != tcp-* ]]
 }
 
-# Kernel start time (clock ticks since boot, field 22 of /proc/<pid>/stat).
-proc_starttime() {
-  local stat rest
-  local -a fields
-  read -r stat < "/proc/$1/stat" 2>/dev/null || return 1
-  rest="${stat##*) }"
-  read -ra fields <<< "$rest"
-  [[ "${fields[19]:-}" =~ ^[0-9]+$ ]] || return 1
-  printf '%s' "${fields[19]}"
+# util-linux kill (not the bash builtin) and getino are required for
+# PID:inode addressing.
+ul_kill="$(type -P kill || true)"
+ul_getino="$(type -P getino || true)"
+
+race_free_available() {
+  [[ -n "$ul_kill" && -n "$ul_getino" ]] || return 1
+  "$ul_kill" --version 2>/dev/null | grep -q 'pidfdino' || return 1
 }
 
-# True only if <pid> is still the exact worker of the confirmed session.
-worker_matches_session() {
-  local pid="$1" proc_dir="/proc/$1" comm uid="" k v line start in_scope=0
-  [[ -r "$proc_dir/comm" && -r "$proc_dir/status" && -r "$proc_dir/cgroup" ]] || return 1
+current_ino() {
+  "$ul_getino" "$worker_pid" 2>/dev/null
+}
 
+# True only if PID still refers to the exact process recorded by the probe
+# and that process is still the confirmed session's worker.
+worker_matches_session() {
+  local proc_dir="/proc/$worker_pid" comm uid="" k v line in_scope=0
+
+  [[ "$(current_ino)" == "$worker_ino" ]] || return 1
+
+  [[ -r "$proc_dir/comm" && -r "$proc_dir/status" && -r "$proc_dir/cgroup" ]] || return 1
   read -r comm < "$proc_dir/comm" || return 1
   [[ "$comm" == "sshd-session" || "$comm" == "sshd" ]] || return 1
 
@@ -48,31 +61,41 @@ worker_matches_session() {
   done < "$proc_dir/status"
   [[ "$uid" == "$my_uid" ]] || return 1
 
-  start="$(proc_starttime "$pid")" || return 1
-  [[ "$start" == "$worker_start" ]] || return 1
-
   while IFS= read -r line; do
     if [[ "$line" == */session-"$session_id".scope || "$line" == */session-"$session_id".scope/* ]]; then
       in_scope=1
       break
     fi
   done < "$proc_dir/cgroup"
-  (( in_scope == 1 ))
+  (( in_scope == 1 )) || return 1
+
+  # Same process throughout the reads above (a live PID cannot be reused).
+  [[ "$(current_ino)" == "$worker_ino" ]]
 }
 
-# 1. Signal the verified, session-bound worker PID directly.
+# Delivered via pidfd; the kernel rejects it if PID no longer has this inode.
+signal_worker() {
+  "$ul_kill" -s "$1" -- "$worker_pid:$worker_ino" 2>/dev/null
+}
+
+worker_alive() {
+  signal_worker 0
+}
+
+# 1. Race-free signal to the verified, session-bound worker.
 if valid_session_id \
   && [[ "$worker_pid" =~ ^[0-9]+$ ]] && (( worker_pid > 1 )) \
-  && [[ "$worker_start" =~ ^[0-9]+$ ]] \
-  && worker_matches_session "$worker_pid"; then
-  if kill -TERM "$worker_pid" 2>/dev/null; then
+  && [[ "$worker_ino" =~ ^[0-9]+$ ]] && [[ "$worker_ino" != 0 ]] \
+  && race_free_available \
+  && worker_matches_session; then
+  if signal_worker TERM; then
     for _ in 1 2 3 4 5; do
-      worker_matches_session "$worker_pid" || exit 0
+      worker_alive || exit 0
       sleep 0.15
     done
-    # Escalate only if the very same session worker is still alive.
-    if worker_matches_session "$worker_pid"; then
-      kill -KILL "$worker_pid" 2>/dev/null || true
+    # Escalate only to the same process, still inside the same session.
+    if worker_matches_session; then
+      signal_worker KILL || true
     fi
     exit 0
   fi

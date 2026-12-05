@@ -17,6 +17,7 @@ An [Omarchy](https://omarchy.org/) bar-widget plugin that gives you an unmistaka
 
 - Omarchy with `omarchy-shell`
 - Standard system utilities already present on Arch/Omarchy: `bash`, `loginctl`, `ss`, `ps`, `pgrep`, and a Nerd Font (`md-console_network` glyph)
+- For direct session close: util-linux 2.41+ (`getino`, `kill PID:inode`) and Linux 6.9+ (both standard on current Omarchy); without them Close falls back to `loginctl terminate-session`
 - Optional: `wl-copy` (for click-to-copy in the popup) and `omarchy-notification-send` (for connect/disconnect desktop notifications)
 
 No Python, Node.js, or elevated privileges are required at runtime.
@@ -63,7 +64,7 @@ Configure from the Omarchy bar settings or with `omarchy bar set io.github.lewap
 - **Left-click** — toggle the session details popup (`Esc` or clicking outside dismisses it)
 - **Right-click** — force an immediate refresh
 - **Click a session card** — copy `user@peer` (or peer IP) to the clipboard
-- **Close → Confirm?** — disconnect an active incoming SSH session (sends `SIGTERM` to your own `sshd-session` worker only while it is verifiably still that session's process — same UID, recorded kernel start time, and inside the session's logind scope — with no root required, or falls back to `loginctl terminate-session`)
+- **Close → Confirm?** — disconnect an active incoming SSH session (sends `SIGTERM` to your own `sshd-session` worker race-free via util-linux `kill PID:pidfs-inode`, only while that exact process is still inside the session's logind scope, with no root required; otherwise falls back to `loginctl terminate-session`)
 - **IPC commands:**
   ```bash
   omarchy-shell omasshd refresh
